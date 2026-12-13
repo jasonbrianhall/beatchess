@@ -94,11 +94,15 @@ either with `make DOCKER=1` / `make DOCKER=0`. Plus GNU make, and git with
 network access once for Crafty (below).
 
     cd msdos
-    make            # SDL3 (into build/libSDL3.a), the game (beatchess.exe, CWSDPMI inside),
-                    # and the engines (build/engines)
-    make dist       # build/dist/BCHESS: BCHESS.EXE, ENGINES\ and the texts, to copy to DOS
-    make run        # play it in DOSBox (the dist folder as C:)
+    make            # everything: SDL3 (build/libSDL3.a), the game (beatchess.exe,
+                    # CWSDPMI inside), the engines (build/engines) and
+                    # build/dist/BCHESS -- BCHESS.EXE + ENGINES\, ready to copy to DOS
+    make run        # play build/dist/BCHESS in DOSBox
     make clean
+
+The game looks for the engines in ENGINES\ next to it, then beside it, then
+in BUILD\ENGINES\, so both build/dist/BCHESS\BCHESS.EXE and msdos\beatchess.exe
+(run from this folder) find them.
 
 Crafty's license allows using it but not passing its source on, so its
 source isn't in this repository: `make` clones it from

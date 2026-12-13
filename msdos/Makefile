@@ -1,7 +1,8 @@
 # BeatChess (SDL version) for MS-DOS / FreeDOS -- DJGPP, 32-bit DPMI
 #
 #   make            beatchess.exe with CWSDPMI built in (runs on plain DOS),
-#                   and the engines (GNU Chess, Stockfish, Crafty) in build/engines
+#                   the engines (GNU Chess, Stockfish, Crafty) in build/engines,
+#                   and build/dist/BCHESS: game + ENGINES\ to copy to a DOS disk
 #   make msdos_original
 #                   beatchess.exe that needs CWSDPMI.EXE next to it (or any
 #                   other DPMI host: Windows 9x, HDPMI32, ...)
@@ -63,7 +64,11 @@ AR_DOS   = $(CROSS)ar
 EXE2COFF = $(shell command -v $(CROSS)exe2coff 2>/dev/null || echo $(dir $(shell command -v $(CROSS)gcc))../i586-pc-msdosdjgpp/bin/exe2coff)
 endif
 
-all: msdos_embedded engines
+# The game, the engines, and build/dist/BCHESS with both, ready to run.
+all: dist
+	@echo
+	@echo "Game:    $(DOS_TARGET)  (finds the engines in $(ENG_OUT))"
+	@echo "To copy: $(BUILD)/dist/BCHESS  (BCHESS.EXE + ENGINES\\)"
 
 # ---------------------------------------------------------------- SDL3
 SDL_CFLAGS = -O2 -DNDEBUG -fno-strict-aliasing -w \

@@ -70,9 +70,15 @@ static const char *dos_engine_file(const char *binary)
     return NULL;
 }
 
-/* For the engine menu: the engine's program, or NULL if it isn't there. */
+/* For the engine menu: the engine's program, or NULL if it isn't there.
+ * Looked for, relative to the game's own folder, in:
+ *   ENGINES\        the layout of "make dist" (build/dist/BCHESS)
+ *   .\              the engines copied next to the game
+ *   BUILD\ENGINES\  where "make" leaves them, for msdos\BEATCHESS.EXE
+ *                   run straight from the source tree */
 const char *dos_engine_path(const char *binary)
 {
+    static const char *const subdirs[] = { "ENGINES\\", "", "BUILD\\ENGINES\\" };
     static char path[3][300];
     static int slot;
     const char *file = binary ? dos_engine_file(binary) : NULL;
@@ -80,8 +86,11 @@ const char *dos_engine_path(const char *binary)
     char dir[260];
     exe_dir(dir, sizeof dir);
     char *p = path[slot++ % 3];
-    snprintf(p, 300, "%sENGINES\\%s", dir, file);
-    return file_exists(p) ? p : NULL;
+    for (size_t i = 0; i < sizeof subdirs / sizeof subdirs[0]; i++) {
+        snprintf(p, 300, "%s%s%s", dir, subdirs[i], file);
+        if (file_exists(p)) return p;
+    }
+    return NULL;
 }
 
 /* The protocol each bundled engine speaks on DOS; anything else as asked. */
