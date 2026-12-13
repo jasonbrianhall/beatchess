@@ -636,7 +636,21 @@ static EngineEntry ENGINE_LIST[] = {
 };
 static const int ENGINE_COUNT = 4;
 
+#ifdef __DJGPP__
+/* msdos/xboard_dos.cpp: <dir of BCHESS.EXE>\ENGINES\<8.3 name>, or NULL */
+const char *dos_engine_path(const char *binary);
+#endif
+
 static void engine_list_init(void) {
+#ifdef __DJGPP__
+    /* DOS: the engines are DOS programs in ENGINES\ next to the game. */
+    for (int i = 1; i < ENGINE_COUNT; i++) {
+        const char *path = dos_engine_path(ENGINE_LIST[i].binary);
+        ENGINE_LIST[i].available = (path != NULL);
+        ENGINE_LIST[i].cmd_cache = path ? SDL_strdup(path) : NULL;
+    }
+    return;
+#endif
     resolve_exe_dir();
     for (int i = 1; i < ENGINE_COUNT; i++) {  /* skip 0 = BeatChess */
         const char *cmd = resolve_engine_cmd(ENGINE_LIST[i].binary, ENGINE_LIST[i].args);

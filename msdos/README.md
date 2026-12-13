@@ -57,11 +57,27 @@ The same as the SDL build elsewhere: click a piece, then a square. Keys:
     M  sound on/off    E  engines        ?  help
     Q / Esc  quit
 
+Engines
+-------
+
+As on Linux and Windows, either side can be played by the built-in
+BeatChess AI or by GNU Chess, Stockfish or Crafty: press E, pick an engine
+for White and for Black, and a time limit if you like. From the command
+line:
+
+    BCHESS.EXE --white-engine ENGINES\STOCKFSH.EXE --black-engine ENGINES\CRAFTY.EXE --time 300
+
+The engines are DOS programs in ENGINES\ next to BCHESS.EXE (see
+ENGINES.TXT). DOS runs one program at a time, so the game runs the engine
+for each move: the screen holds still while it thinks (a second or two in
+DOSBox; longer on slow machines with a time limit), then the move plays.
+Engines need memory: 16 MB or more in all.
+
 Differences from the Linux/Windows build:
 
-  * Only the built-in BeatChess AI: external engines (GNU Chess, Stockfish,
-    Crafty) run as separate processes over pipes, which DOS doesn't have.
-    The Engines screen lists them as not available.
+  * Engines think one move at a time, with the game paused (above). Other
+    DOS engines can be given with --white-engine/--black-engine (a path to
+    the .EXE, no arguments); they are spoken to in the XBoard protocol.
   * Full screen only; the screen mode is fixed while the game runs.
   * Saved games use DOS 8.3 names: type at most 8 characters; `.SAV` is
     added.
@@ -74,14 +90,22 @@ The compiler is a DJGPP cross compiler on the PATH
 (`i586-pc-msdosdjgpp-gcc`/`g++`; prebuilt ones:
 https://github.com/andrewwutw/build-djgpp/releases) when there is one,
 otherwise the `djfdyuruiry/djgpp` Docker image (pulled automatically). Force
-either with `make DOCKER=1` / `make DOCKER=0`. Plus GNU make. Nothing else is
-downloaded.
+either with `make DOCKER=1` / `make DOCKER=0`. Plus GNU make, and git with
+network access once for Crafty (below).
 
     cd msdos
-    make            # SDL3 (into build/libSDL3.a), the game, beatchess.exe with CWSDPMI inside
-    make run        # play it in DOSBox, this folder as C:
-    make dist       # build/dist/BCHESS: the files to copy to a DOS machine
+    make            # SDL3 (into build/libSDL3.a), the game (beatchess.exe, CWSDPMI inside),
+                    # and the engines (build/engines)
+    make dist       # build/dist/BCHESS: BCHESS.EXE, ENGINES\ and the texts, to copy to DOS
+    make run        # play it in DOSBox (the dist folder as C:)
     make clean
+
+Crafty's license allows using it but not passing its source on, so its
+source isn't in this repository: `make` clones it from
+https://github.com/MichaelB7/Crafty at a fixed commit into build/ and applies
+`engines/crafty/crafty-dos.patch`. Set `CRAFTY_SRC=` to a checkout of that
+commit to skip the download, or build without Crafty:
+`make ENGINE_LIST="gnuchess stockfish"`.
 
 `make msdos_original` makes a beatchess.exe that needs CWSDPMI.EXE (copied
 next to it) or another DPMI host. `make DEPTH=n` sets the AI's deepest search
@@ -113,8 +137,17 @@ What is here:
       - `pthread.h`: the AI thread on SDL3's DOS threads.
   * `dos_compat.c` -- the code behind `compat/`.
   * `dos_video.c` -- picks the VESA mode.
-  * `dos_stubs.cpp` -- the external-engine interface with no engines, and two
-    Zenamp-only functions the DOS linker can't drop.
+  * `xboard_dos.cpp` -- runs an engine for each move: writes the position
+    and search limit to a command file, runs the engine on it (`spawnl`),
+    reads the move back (UCI `bestmove`, XBoard `move`, SAN resolved), and
+    charges the time to the engine's clock. The game's IRQ vectors and PIC
+    masks are saved around each run, because the engine (a DJGPP program
+    too) leaves them changed and the keyboard went dead.
+    `../xboard.cpp` still provides the FEN and move parsing.
+  * `engines/` -- GNU Chess 6.2.7's engine and Stockfish 11 (GPLv3), and the
+    patch and header for Crafty; changes for DOS are marked "DOS (DJGPP)".
+    See `engines/README.md`.
+  * `dos_stubs.cpp` -- two Zenamp-only functions the DOS linker can't drop.
 
 How it fits together:
 
@@ -127,6 +160,7 @@ How it fits together:
     scaled once per size (area-averaged, smoother than SDL's scaler) and
     then blitted 1:1.
   * `beatchess_sdl.cpp` has a few `#ifdef __DJGPP__` lines: SDL_main, the
-    full-screen window, SDL3's key event layout, no window events, and the
-    per-frame yield. The rest of the game source is the same as the Linux and
+    full-screen window, SDL3's key event layout, no window events, the
+    per-frame yield, and finding the engines in ENGINES\. The rest of the
+    game source is the same as the Linux and
     Windows SDL builds.

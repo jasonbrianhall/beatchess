@@ -1,0 +1,44 @@
+diff --git a/src/crafty.c b/src/crafty.c
+index 998e2a7..986efc1 100644
+--- a/src/crafty.c
++++ b/src/crafty.c
+@@ -25,7 +25,9 @@
+ #include "attacks.c"
+ #include "see.c"
+ #include "utility.c"
++#if !defined(__DJGPP__)   /* DOS: no Syzygy (needs mmap, pthreads) */
+ #include "tbprobe.c"
++#endif
+ #include "book.c"
+ #include "autotune.c"
+ #include "analyze.c"
+diff --git a/src/main.c b/src/main.c
+index 62adf25..26a57eb 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -4330,7 +4330,9 @@ int main(int argc, char **argv) {
+   char crafty_rc_file_spec[FILENAME_MAX];
+   SYSTEM_INFO sysinfo;
+ #endif
+-#if defined(UNIX)
++#if defined(__DJGPP__)
++  hardware_processors = 1;      /* DOS: one CPU, no threads */
++#elif defined(UNIX)
+   hardware_processors = sysconf(_SC_NPROCESSORS_ONLN);
+ #else
+   GetSystemInfo(&sysinfo);
+diff --git a/src/utility.c b/src/utility.c
+index 1cca07b..0483016 100644
+--- a/src/utility.c
++++ b/src/utility.c
+@@ -312,6 +312,10 @@ int CheckInput(void) {
+   struct timeval tv;
+   int data;
+ 
++#  if defined(__DJGPP__)
++  return 0;     /* DOS: commands come from a file; never cut a search short */
++#  endif
++
+   if (!xboard && !isatty(fileno(stdin)))
+     return 0;
+   if (batch_mode)

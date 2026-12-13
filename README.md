@@ -50,7 +50,8 @@ make run    # try it in DOSBox
 ```
 
 Needs a VESA hicolor mode (640x480 or more) and a mouse driver; Sound Blaster
-optional. See [msdos/README.md](msdos/README.md).
+optional. GNU Chess, Stockfish and Crafty are built as DOS engines too
+(`make dist` puts them in `ENGINES\`). See [msdos/README.md](msdos/README.md).
 
 ## Usage
 

@@ -1,17 +1,18 @@
 # BeatChess (SDL version) for MS-DOS / FreeDOS -- DJGPP, 32-bit DPMI
 #
-#   make            beatchess.exe with CWSDPMI built in: runs on plain DOS
+#   make            beatchess.exe with CWSDPMI built in (runs on plain DOS),
+#                   and the engines (GNU Chess, Stockfish, Crafty) in build/engines
 #   make msdos_original
 #                   beatchess.exe that needs CWSDPMI.EXE next to it (or any
 #                   other DPMI host: Windows 9x, HDPMI32, ...)
 #   make dist       build/dist/BCHESS: the folder to copy to a DOS disk
-#   make run        run it in DOSBox
+#   make run        run the dist folder in DOSBox
 #   make clean
 #
 # Needs a DJGPP cross compiler on the PATH (i586-pc-msdosdjgpp-g++; prebuilt:
 # https://github.com/andrewwutw/build-djgpp/releases), or Docker, which gets
 # the djfdyuruiry/djgpp image instead. Plus GNU make. Everything else is in
-# this folder; nothing is downloaded:
+# this folder except Crafty, which is cloned once (see "the engines"):
 #
 #   SDL3/         SDL3 source with its DOS port (VESA video, Sound Blaster,
 #                 keyboard, INT 33h mouse, cooperative threads), compiled
@@ -23,10 +24,12 @@
 #                 stb_truetype.h for the fonts.
 #   dos_compat.c  the code behind compat/ (threads, textures, fonts, sound)
 #   dos_video.c   VESA mode choice (BEATCHESS_VIDEO=WxHxBPP)
-#   dos_stubs.cpp no external engines on DOS; Zenamp-only symbols
+#   xboard_dos.cpp  runs an engine program for each move
+#   engines/      GNU Chess and Stockfish sources, Crafty's DOS patch
+#   dos_stubs.cpp two Zenamp-only symbols
 #
 # The game is the normal BeatChess SDL source (..), unchanged apart from a
-# few #ifdef __DJGPP__ lines in beatchess_sdl.cpp.
+# few #ifdef __DJGPP__ lines in beatchess_sdl.cpp and xboard.cpp.
 
 SRC     := ..
 SDL     := SDL3
@@ -60,7 +63,7 @@ AR_DOS   = $(CROSS)ar
 EXE2COFF = $(shell command -v $(CROSS)exe2coff 2>/dev/null || echo $(dir $(shell command -v $(CROSS)gcc))../i586-pc-msdosdjgpp/bin/exe2coff)
 endif
 
-all: msdos_embedded
+all: msdos_embedded engines
 
 # ---------------------------------------------------------------- SDL3
 SDL_CFLAGS = -O2 -DNDEBUG -fno-strict-aliasing -w \
@@ -308,20 +311,21 @@ CXXFLAGS = -std=gnu++17 $(OPT) $(DEFS) -fpermissive -w -include $(SRC)/math_comp
 CFLAGS   = -std=gnu99 $(OPT) $(DEFS) -w -I. -I$(SDL)/include
 LDFLAGS  = -s
 
-# The SDL build's sources (see ../Makefile.sdl), with xboard.cpp (pipes to
-# engine processes) swapped for stubs.
-GAME_SRCS = beatchess_sdl.cpp beatchess.cpp chess_ai_move.cpp pgn.cpp chess_sound.cpp
+# The SDL build's sources (see ../Makefile.sdl). xboard.cpp only gives its
+# FEN and move parsing on DOS; xboard_dos.cpp runs the engines.
+GAME_SRCS = beatchess_sdl.cpp beatchess.cpp chess_ai_move.cpp pgn.cpp chess_sound.cpp xboard.cpp
+DOS_CXXSRCS = xboard_dos.cpp dos_stubs.cpp
 DOS_CSRCS = dos_compat.c dos_video.c
 
 OBJS = $(addprefix $(BUILD)/obj/,$(GAME_SRCS:.cpp=.o)) \
-       $(BUILD)/obj/dos_stubs.o \
+       $(addprefix $(BUILD)/obj/,$(DOS_CXXSRCS:.cpp=.o)) \
        $(addprefix $(BUILD)/obj/,$(DOS_CSRCS:.c=.o))
 
 $(BUILD)/obj/%.o: $(SRC)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX_DOS) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD)/obj/dos_stubs.o: dos_stubs.cpp
+$(BUILD)/obj/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX_DOS) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
@@ -352,6 +356,93 @@ $(COFF_TARGET): $(BUILD)/beatchess-go32.exe
 	cd $(BUILD) && $(EXE2COFF) bchess.exe && mv bchess beatchess.coff && rm bchess.exe
 endif
 
+# ---------------------------------------------------------------- the engines
+# Each engine is its own DOS program in ENGINES\ next to BCHESS.EXE; the game
+# runs it once per move (xboard_dos.cpp). "make ENGINE_LIST=..." picks which.
+#
+#   GNUCHESS.EXE  GNU Chess 6.2.7's engine (UCI)   engines/gnuchess  (GPLv3)
+#   STOCKFSH.EXE  Stockfish 11 (UCI)               engines/stockfish (GPLv3)
+#   CRAFTY.EXE    Crafty 25.6 (XBoard)             fetched, see below
+#
+# The sources here carry small "DOS (DJGPP)" changes: one thread, no
+# Syzygy tablebases (no mmap), a bigger stack, and the search never polled
+# for input (the commands come from a file).
+#
+# Crafty's license lets anyone use it but not redistribute its source, so it
+# isn't copied here: it is cloned from GitHub at a fixed commit and
+# engines/crafty/crafty-dos.patch applied (needs git and the network once;
+# or point CRAFTY_SRC at a checkout of that commit). "make ENGINE_LIST=
+# 'gnuchess stockfish'" leaves it out.
+ENGINE_LIST ?= gnuchess stockfish crafty
+ENG_BUILD    = $(BUILD)/eng
+ENG_OUT      = $(BUILD)/engines
+engine_exe_gnuchess  = $(ENG_OUT)/GNUCHESS.EXE
+engine_exe_stockfish = $(ENG_OUT)/STOCKFSH.EXE
+engine_exe_crafty    = $(ENG_OUT)/CRAFTY.EXE
+ENGINE_EXES = $(foreach e,$(ENGINE_LIST),$(engine_exe_$(e)))
+
+ENG_OPT = -O2 -march=i486 -mtune=i586 -fomit-frame-pointer -DNDEBUG -w
+
+# Stockfish 11: the last version with the classical evaluation, so no
+# multi-megabyte neural network file to load on a DOS machine.
+SF_DIR  = engines/stockfish/src
+SF_SRCS = $(notdir $(wildcard $(SF_DIR)/*.cpp)) syzygy/tbprobe.cpp
+SF_OBJS = $(addprefix $(ENG_BUILD)/obj-sf/,$(SF_SRCS:.cpp=.o))
+$(ENG_BUILD)/obj-sf/%.o: $(SF_DIR)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX_DOS) -std=gnu++11 $(ENG_OPT) -MMD -MP -c $< -o $@
+
+# GNU Chess 6: its engine part only (Fruit-based, UCI), as "gnuchess --uci".
+GC_DIR  = engines/gnuchess
+GC_SRCS = $(addprefix engine/,$(notdir $(wildcard $(GC_DIR)/engine/*.cpp))) dos_main.cpp
+GC_OBJS = $(addprefix $(ENG_BUILD)/obj-gc/,$(GC_SRCS:.cpp=.o))
+$(ENG_BUILD)/obj-gc/%.o: $(GC_DIR)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX_DOS) -std=gnu++11 $(ENG_OPT) -I$(GC_DIR) -I$(GC_DIR)/engine -MMD -MP -c $< -o $@
+
+# Crafty 25.6 (github.com/MichaelB7/Crafty), one translation unit.
+CRAFTY_REPO   = https://github.com/MichaelB7/Crafty
+CRAFTY_COMMIT = 5501aa243bcb5fcf170791dd240017675960d152
+CRAFTY_SRC   ?= $(BUILD)/crafty-src
+$(CRAFTY_SRC)/src/crafty.c:
+	rm -rf $(CRAFTY_SRC)
+	git clone -q $(CRAFTY_REPO) $(CRAFTY_SRC)
+	git -C $(CRAFTY_SRC) checkout -q $(CRAFTY_COMMIT)
+	git -C $(CRAFTY_SRC) apply $(abspath engines/crafty/crafty-dos.patch)
+$(ENG_BUILD)/obj-crafty/crafty.o: $(CRAFTY_SRC)/src/crafty.c engines/crafty/dos_types.h
+	@mkdir -p $(dir $@)
+	$(CC_DOS) $(ENG_OPT) -DUNIX -DCPUS=1 -include engines/crafty/dos_types.h -c $< -o $@
+
+-include $(SF_OBJS:.o=.d) $(GC_OBJS:.o=.d)
+
+ifneq ($(DOCKER),1)
+$(ENG_BUILD)/stockfsh-go32.exe: $(SF_OBJS)
+	$(CXX_DOS) $(SF_OBJS) $(LDFLAGS) -o $@ -lm
+$(ENG_BUILD)/gnuchess-go32.exe: $(GC_OBJS)
+	$(CXX_DOS) $(GC_OBJS) $(LDFLAGS) -o $@ -lm
+$(ENG_BUILD)/crafty-go32.exe: $(ENG_BUILD)/obj-crafty/crafty.o
+	$(CC_DOS) $< $(LDFLAGS) -o $@ -lm
+$(ENG_BUILD)/%.coff: $(ENG_BUILD)/%-go32.exe
+	cp $< $(ENG_BUILD)/$*.exe
+	cd $(ENG_BUILD) && $(EXE2COFF) $*.exe && mv $* $*.coff && rm $*.exe
+else
+# Crafty's source is fetched on the host (git); the compiling happens in the container.
+$(ENG_BUILD)/crafty.coff: $(CRAFTY_SRC)/src/crafty.c
+$(ENG_BUILD)/%.coff: FORCE | pull-djgpp
+	$(RUN) "make DOCKER=0 CROSS= CC_DOS=gcc CXX_DOS=g++ AR_DOS=ar EXE2COFF=exe2coff $@"
+endif
+
+# CWSDPMI's stub in front of each (it uses the game's DPMI host when run from it).
+$(ENG_OUT)/STOCKFSH.EXE: $(ENG_BUILD)/stockfsh.coff
+$(ENG_OUT)/GNUCHESS.EXE: $(ENG_BUILD)/gnuchess.coff
+$(ENG_OUT)/CRAFTY.EXE:   $(ENG_BUILD)/crafty.coff
+$(ENGINE_EXES):
+	@mkdir -p $(ENG_OUT)
+	cat cwsdpmi/bin/CWSDSTUB.EXE $< > $@
+
+engines: $(ENGINE_EXES)
+
+# ---------------------------------------------------------------- DPMI host
 # Needs CWSDPMI.EXE (or another DPMI host) at run time.
 msdos_original: $(BUILD)/beatchess-go32.exe
 	cp $(BUILD)/beatchess-go32.exe $(DOS_TARGET)
@@ -366,18 +457,23 @@ msdos_embedded: $(COFF_TARGET)
 msdos: msdos_embedded
 
 # ---------------------------------------------------------------- packaging
-dist: msdos_embedded
+# build/dist/BCHESS: the game, ENGINES\ and the texts, to copy to a DOS disk.
+dist: msdos_embedded engines
 	rm -rf $(BUILD)/dist && mkdir -p $(BUILD)/dist/BCHESS
 	cp $(DOS_TARGET) $(BUILD)/dist/BCHESS/BCHESS.EXE
 	sed 's/$$/\r/' README.md > $(BUILD)/dist/BCHESS/README.TXT
+	if [ -n "$(strip $(ENGINE_EXES))" ]; then \
+	  mkdir -p $(BUILD)/dist/BCHESS/ENGINES && cp $(ENGINE_EXES) $(BUILD)/dist/BCHESS/ENGINES/; fi
+	sed 's/$$/\r/' engines/README.md > $(BUILD)/dist/BCHESS/ENGINES.TXT
+	sed 's/$$/\r/' engines/stockfish/Copying.txt > $(BUILD)/dist/BCHESS/COPYING.TXT
 	@echo "Created $(BUILD)/dist/BCHESS"
 
-# DOSBox with this folder as C:
-run: msdos_embedded
-	printf '[cpu]\ncore=dynamic\ncputype=pentium_slow\ncycles=max\n[dosbox]\nmachine=svga_s3\nmemsize=64\n[sblaster]\nsbtype=sb16\n[autoexec]\nmount c $(abspath .)\nc:\nSET BLASTER=A220 I7 D1 H5 T6\nBEATCH~1.EXE\n' > $(BUILD)/dosbox.conf
+# DOSBox on the dist folder as C:
+run: dist
+	printf '[cpu]\ncore=dynamic\ncputype=pentium_slow\ncycles=max\n[dosbox]\nmachine=svga_s3\nmemsize=64\n[sblaster]\nsbtype=sb16\n[autoexec]\nmount c $(abspath $(BUILD)/dist/BCHESS)\nc:\nSET BLASTER=A220 I7 D1 H5 T6\nBCHESS.EXE\n' > $(BUILD)/dosbox.conf
 	dosbox -conf $(BUILD)/dosbox.conf
 
 clean:
 	rm -rf $(BUILD) $(DOS_TARGET) CWSDPMI.EXE
 
-.PHONY: all sdl3 msdos msdos_original msdos_embedded dist run clean
+.PHONY: all sdl3 msdos msdos_original msdos_embedded engines dist run clean

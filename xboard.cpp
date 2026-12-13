@@ -19,7 +19,10 @@
 #include <errno.h>
 #include <pthread.h>
 
-#ifdef _WIN32
+#if defined(__DJGPP__)
+   /* MS-DOS: no pipes or processes running side by side; only the FEN and
+    * move parsing below are used, by msdos/xboard_dos.cpp. */
+#elif defined(_WIN32)
 #  define WIN32_LEAN_AND_MEAN
 #  include <windows.h>
 #  include <io.h>       /* _open_osfhandle, _fdopen */
@@ -115,6 +118,8 @@ bool xboard_parse_move(const char *token, ChessMove *out_move) {
     out_move->score    = 0;
     return true;
 }
+
+#ifndef __DJGPP__  /* the rest: engine subprocesses over pipes (not on DOS) */
 
 /* ============================================================================
  * Send helpers  (shared — FILE* works on both platforms)
@@ -517,3 +522,5 @@ ChessMove xboard_get_best_move_now(XBoardEngine *eng) {
     pthread_mutex_unlock(&eng->lock);
     return mv;
 }
+
+#endif /* !__DJGPP__ */
