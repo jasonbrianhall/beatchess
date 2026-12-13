@@ -30,6 +30,11 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_mixer.h>
 #include <SDL2/SDL_ttf.h>
+#ifdef __DJGPP__
+/* MS-DOS (SDL3's DOS port, through msdos/compat/): SDL_main sets up the near
+ * pointers SDL needs. */
+#include <SDL3/SDL_main.h>
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -2165,9 +2170,13 @@ int main(int argc, char *argv[]) {
 
     app->hover_row = app->hover_col = -1;
 
+#ifdef __DJGPP__
+    app->window = dos_create_window("BeatChess");  /* full screen, VESA mode */
+#else
     app->window = SDL_CreateWindow("BeatChess SDL2",
                                     SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                     900, 640, SDL_WINDOW_RESIZABLE);
+#endif
     if (!app->window) { fprintf(stderr,"Window: %s\n",SDL_GetError()); return 1; }
 
     app->renderer = SDL_CreateRenderer(app->window, -1,
@@ -2253,7 +2262,11 @@ int main(int argc, char *argv[]) {
                 case SDL_QUIT: quit_game(app); break;
 
                 case SDL_KEYDOWN: {
+#ifdef __DJGPP__
+                    SDL_Keycode k=ev.key.key;          /* SDL3 event layout */
+#else
                     SDL_Keycode k=ev.key.keysym.sym;
+#endif
                     if (app->screen==SCREEN_HELP||app->screen==SCREEN_ABOUT){app->screen=SCREEN_GAME;break;}
                     if (app->screen==SCREEN_ENGINE_SELECT){
                         if (k==SDLK_ESCAPE) { app->screen=SCREEN_GAME; break; }
@@ -2330,6 +2343,7 @@ int main(int argc, char *argv[]) {
                     }
                     break;
 
+#ifndef __DJGPP__  /* DOS: the screen never resizes or closes */
                 case SDL_WINDOWEVENT:
                     if (ev.window.event==SDL_WINDOWEVENT_CLOSE) {
                         quit_game(app);
@@ -2341,6 +2355,7 @@ int main(int argc, char *argv[]) {
                         fonts_rebuild();
                     }
                     break;
+#endif
             }
         }
 
@@ -2412,6 +2427,9 @@ int main(int argc, char *argv[]) {
         /* Cap at ~60 fps without VSYNC so event loop stays responsive */
         Uint32 frame_ms = SDL_GetTicks() - now;
         if (frame_ms < 16) SDL_Delay(16 - frame_ms);
+#ifdef __DJGPP__
+        else dos_frame_yield();  /* cooperative threads: let the AI think */
+#endif
     }
 
     SDL_StopTextInput();

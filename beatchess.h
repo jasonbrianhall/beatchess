@@ -23,6 +23,19 @@
     #include <pthread.h>
 #endif
 
+/* MS-DOS SDL build (msdos/): threads are cooperative, so the AI search has
+ * to hand the CPU back now and then. A no-op everywhere else. */
+#ifdef BEATCHESS_COOP_THREADS
+    #ifdef __cplusplus
+    extern "C" void dos_coop_yield(void);
+    #else
+    void dos_coop_yield(void);
+    #endif
+    #define BEATCHESS_YIELD_POINT() dos_coop_yield()
+#else
+    #define BEATCHESS_YIELD_POINT() ((void)0)
+#endif
+
 #define BOARD_SIZE 8
 #ifndef MAX_CHESS_DEPTH
 #define MAX_CHESS_DEPTH 4

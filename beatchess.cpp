@@ -353,6 +353,7 @@ static void sort_moves(ChessGameState *game, ChessMove *moves, int n) {
 
 
 int chess_minimax_enhanced(ChessGameState *game, int depth, int initial_depth, int alpha, int beta, bool maximizing, KillerMoveTable *killers) {
+    BEATCHESS_YIELD_POINT();
     uint64_t hash = chess_zobrist_hash(game);
     int tt_value = 0;
     if (chess_probe_tt(hash, depth, alpha, beta, &tt_value)) return tt_value;

@@ -38,6 +38,20 @@ g++ -o chess chess_main.cpp beatchess.cpp \
     -lm -lpthread
 ```
 
+### MS-DOS (SDL version)
+
+The SDL game also builds for MS-DOS (DJGPP, 32-bit DPMI) on SDL3's DOS port,
+with everything it needs in `msdos/`:
+
+```bash
+cd msdos
+make        # beatchess.exe, DPMI host built in
+make run    # try it in DOSBox
+```
+
+Needs a VESA hicolor mode (640x480 or more) and a mouse driver; Sound Blaster
+optional. See [msdos/README.md](msdos/README.md).
+
 ## Usage
 
 ### As a Zenamp Visualization
