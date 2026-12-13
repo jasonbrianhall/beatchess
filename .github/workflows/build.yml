@@ -12,9 +12,11 @@ env:
 
 jobs:
   build-msdos:
+    # The SDL3 version of BeatChess for MS-DOS (msdos/), with the GNU Chess and
+    # Stockfish engines, built with a prebuilt DJGPP cross compiler. Crafty is
+    # left out of releases (its license doesn't allow redistribution); anyone
+    # can build it with a plain "make" in msdos/.
     runs-on: ubuntu-latest
-    container: 
-      image: djfdyuruiry/djgpp
     permissions:
       contents: write
 
@@ -23,35 +25,29 @@ jobs:
 
     - name: Install Dependencies
       run: |
-        apt-get update
-        apt-get install -y wget unzip zip
+        sudo apt-get update
+        # libfl2: the prebuilt DJGPP binutils (ar) link against libfl.so.2
+        sudo apt-get install -y libfl2 zip
 
-    - name: Download CSDPMI
+    - name: Install DJGPP cross compiler
       run: |
-        wget http://na.mirror.garr.it/mirrors/djgpp/current/v2misc/csdpmi7b.zip
-        unzip -o csdpmi7b.zip -d csdpmi
+        curl -sSL -o "$RUNNER_TEMP/djgpp.tar.bz2" \
+          https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2
+        tar -xjf "$RUNNER_TEMP/djgpp.tar.bz2" -C "$RUNNER_TEMP"
+        echo "$RUNNER_TEMP/djgpp/bin" >> "$GITHUB_PATH"
 
     - name: Build MS-DOS Version
       run: |
-        make -f Makefile.dosenv
-        
+        i586-pc-msdosdjgpp-g++ --version | head -1
+        # SDL3, the game, GNU Chess and Stockfish, and build/dist/BCHESS
+        # with BCHESS.EXE + ENGINES\ (no Crafty: see above)
+        make -C msdos DOCKER=0 ENGINE_LIST="gnuchess stockfish" -j"$(nproc)"
+
     - name: Create MS-DOS Distribution
       run: |
-        mkdir beatchess-msdos-v1.0
-        cp build/dos/*.exe beatchess-msdos-v1.0/
-        
-        echo "Beatchess for MS-DOS
-        Version 1.0
-
-        Installation:
-        1. dosbox beatchess.exe
-
-        Requirements:
-        - MS-DOS or compatible OS
-        - 4MB RAM
-        - VGA or better graphics" > beatchess-msdos-v1.0/README-MSDOS.txt
-        
-        zip -r beatchess-msdos.zip beatchess-msdos-v1.0
+        cp -r msdos/build/dist/BCHESS BCHESS
+        ls -lR BCHESS
+        zip -r beatchess-msdos.zip BCHESS
 
     - name: Upload MS-DOS Artifacts
       uses: actions/upload-artifact@v4
@@ -86,5 +82,13 @@ jobs:
         prerelease: ${{ github.ref != 'refs/heads/main' }}
         body: |
           **Build:** #${{ github.run_number }}
-                    
+
+          **beatchess-msdos.zip** -- BeatChess for MS-DOS (SDL3 version). Unzip, then run
+          `BCHESS\BCHESS.EXE` in DOS or DOSBox. Includes the GNU Chess and Stockfish engines
+          (`BCHESS\ENGINES\`; press E in the game). Crafty isn't included (its license
+          doesn't allow redistribution); to add it, build from source with `make` in `msdos/`
+          and copy `msdos/build/engines/CRAFTY.EXE` into `ENGINES\`. Needs a VESA hicolor mode
+          (640x480 or more), a mouse driver and 16 MB of RAM; Sound Blaster optional.
+          See `README.TXT` and `ENGINES.TXT`.
+
           Built with GitHub Actions
