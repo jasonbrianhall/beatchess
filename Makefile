@@ -2,8 +2,8 @@
 # GTK+ 3.0 Chess application with integrated shared AI module
 
 CXX = g++
-CXXFLAGS = -Wall -O2 -std=c++11 `pkg-config --cflags gtk+-3.0`
-LDFLAGS = `pkg-config --libs gtk+-3.0` -lm -lpthread
+CXXFLAGS = -Wall -O2 -std=c++11 `pkg-config --cflags gtk+-3.0 sdl2`
+LDFLAGS = `pkg-config --libs gtk+-3.0 sdl2` -lm -lpthread
 
 # Target executable
 TARGET = beatchess
@@ -29,8 +29,8 @@ $(TARGET): $(OBJECTS)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 # Debug build with debugging symbols and AI debug output
-debug: CXXFLAGS = -Wall -g -O0 -std=c++11 -DCHESS_AI_DEBUG `pkg-config --cflags gtk+-3.0`
-debug: LDFLAGS = `pkg-config --libs gtk+-3.0` -lm -lpthread
+debug: CXXFLAGS = -Wall -g -O0 -std=c++11 -DCHESS_AI_DEBUG `pkg-config --cflags gtk+-3.0 sdl2`
+debug: LDFLAGS = `pkg-config --libs gtk+-3.0 sdl2` -lm -lpthread
 debug: TARGET = beatchess_debug
 debug: clean $(TARGET)
 	@echo "✅ Debug build successful: $(TARGET)"
@@ -63,7 +63,7 @@ help:
 	@echo "  TARGET:           $(TARGET)"
 	@echo ""
 	@echo "Debug configuration (make debug):"
-	@echo "  CXXFLAGS:         -Wall -g -O0 -std=c++11 -DCHESS_AI_DEBUG (gtk flags)"
+	@echo "  CXXFLAGS:         -Wall -g -O0 -std=c++11 -DCHESS_AI_DEBUG (gtk+sdl flags)"
 	@echo "  TARGET:           beatchess_debug"
 	@echo "  Includes:         GDB support + AI debug printf output"
 	@echo ""
